@@ -1,0 +1,28 @@
+name: November payroll isolated CI
+on:
+  push:
+    branches: [ci/november-payroll-pr418]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Verify exact exported source
+        run: |
+          node -e "const fs=require('fs'),c=require('crypto');for(const [p,h] of Object.entries(require('./ci-source-sha256.json'))){if(c.createHash('sha256').update(fs.readFileSync(p)).digest('hex')!==h)throw Error('Source mismatch: '+p)}"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript (isolated modules and tests)
+        run: npm run typecheck:november
+      - name: Synthetic payroll acceptance
+        run: npm run test:november
