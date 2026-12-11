@@ -72,7 +72,7 @@
     "typescript": "^5.6.2"
   },
   "scripts": {
-    "test:november": "tsx --test tests/payroll/november-finance-evidence-preflight.test.ts tests/payroll/november-tax-hotfix-scope.test.ts tests/payroll/ty2027-projection-loader.test.ts tests/payroll/ty2027-salary-withholding.test.ts tests/payroll/ty2027-withholding-integration.test.ts tests/payroll/generate-salary-preflight.test.ts tests/payroll/generate-salary-server-action.test.ts tests/payroll/generate-salary-missing-tax.test.ts tests/payroll/bank-export.test.mjs",
+    "test:november": "tsx --test tests/payroll/november-finance-evidence-preflight.test.ts tests/payroll/november-tax-hotfix-scope.test.ts tests/payroll/ty2027-projection-loader.test.ts tests/payroll/ty2027-salary-withholding.test.ts tests/payroll/ty2027-withholding-integration.test.ts tests/payroll/generate-salary-preflight.test.ts tests/payroll/generate-salary-server-action.test.ts tests/payroll/generate-salary-missing-tax.test.ts tests/payroll/bank-export.test.mjs tests/payroll/review-workbook.test.ts",
     "typecheck:november": "tsc --noEmit -p tsconfig.ci.json"
   }
 }
