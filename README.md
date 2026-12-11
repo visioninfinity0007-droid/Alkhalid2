@@ -1,7 +1,3 @@
-# CI validation sandbox
+# Scoped CI validation
 
-This repository is for synthetic continuous-integration validation only. It is not a production deployment source.
-
-Only explicitly reviewed, sanitized snapshots may be published. Never include private Git history, credentials, environment files, customer or employee records, operational spreadsheets, database dumps, or production infrastructure details. Validation uses synthetic fixtures and least-privilege workflow permissions.
-
-A runner smoke test is infrastructure evidence only, not application release acceptance.
+This isolated snapshot contains only two reviewed generic paging helpers and a synthetic test harness. It is not a complete application, database migration, release candidate, or deployment source. Other application, security, database, integration and build checks remain independent. No production access or secrets are needed.
