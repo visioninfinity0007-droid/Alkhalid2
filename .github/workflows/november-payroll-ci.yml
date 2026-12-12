@@ -1,7 +1,7 @@
 name: Bank Excel and November payroll CI
 on:
   push:
-    branches: [ci/bank-excel-pr419]
+    branches: [ci/november-review-1213]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,3 +26,6 @@ jobs:
         run: npm run typecheck:november
       - name: Synthetic payroll acceptance
         run: npm run test:november
+
+      - name: Test deduction entry and download eligibility
+        run: node --import tsx --test tests/payroll/review-controls.test.ts
