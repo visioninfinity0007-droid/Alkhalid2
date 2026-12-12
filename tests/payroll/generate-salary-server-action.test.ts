@@ -62,7 +62,7 @@ function fixture(opts:{snapshotError?:boolean;controlMismatch?:boolean;foreign?:
  const modules:Record<string,unknown>={'next/cache':{revalidatePath:(p:string)=>revalidated.push(p)},'@/lib/supabase/server':{createAdminClient:()=>client,createClient:()=>client},'@/lib/server/finance-permissions':{requireModuleWrite:async()=>({ok:true,user:{id:'operator'},companyId:'akss'})},'@/lib/data/fetch-all':paging,'@/lib/payroll/canonical-engine':engine,'@/lib/payroll/prior-prepared-rate':prior,'@/lib/payroll/workbook-base-overrides':overrides,'@/lib/payroll/refresh-receipt':receipt,'@/lib/payroll/draft-tax-review':taxReview,'@/lib/finance/payroll-tax-year':taxYear,'@/lib/finance/ty2027-salary-withholding':statutory,'@/lib/payroll/ty2027-withholding-row':taxRow,'@/lib/payroll/ty2027-projection-loader':projectionLoader};
  const m={exports:{} as {generateCalculatedPayroll:(form:FormData)=>Promise<receipt.PayrollRefreshReceipt>}};
  new Function('module','exports','require',compiled)(m,m.exports,(key:string)=>{if(!(key in modules))throw Error(key);return modules[key]});
- const form=new FormData();form.set('year','2026');form.set('month','11');
+ const form=new FormData();form.set('year','2026');form.set('month','11'); form.set('automatic_withholding','on');
  return {run:()=>m.exports.generateCalculatedPayroll(form),calls,revalidated};
 }
 test('actual server action builds full November-sized draft and calls the atomic guarded draft RPC with review flags',async()=>{

@@ -3,7 +3,7 @@
 import { payrollTaxYear, isNovember2026TaxHotfixPeriod } from '@/lib/finance/payroll-tax-year';
 import { isTy2027SalarySchedule, type EffectiveSalarySlab } from '@/lib/finance/ty2027-salary-withholding';
 import { loadTy2027ProjectionEvidence } from '@/lib/payroll/ty2027-projection-loader';
-import { applyTy2027Withholding } from '@/lib/payroll/ty2027-withholding-row';
+import { applyTy2027Withholding, skipTy2027Withholding } from '@/lib/payroll/ty2027-withholding-row';
 import { revalidatePath } from 'next/cache';
 import { createAdminClient, createClient } from '@/lib/supabase/server';
 import { requireModuleWrite } from '@/lib/server/finance-permissions';
@@ -59,6 +59,8 @@ async function calculateAndStorePayroll(formData: FormData, stage: (next: Payrol
   const month = Number(clean(formData.get('month')));
   if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) throw new Error('Valid payroll year and month are required.');
 
+  const ty2027=isNovember2026TaxHotfixPeriod(year,month);
+  const applyWithholding = ty2027 && formData.get('automatic_withholding') === 'on';
   const daysInMonth = new Date(year, month, 0).getDate();
   const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
   const endDate = `${year}-${String(month).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
@@ -74,7 +76,8 @@ async function calculateAndStorePayroll(formData: FormData, stage: (next: Payrol
     fetchAllRows(()=>admin.from('payroll_records').select('guard_id,working_days,monthly_salary,paid_salary,total_deductions,net_salary,income_tax_withheld,source_flag,payroll_engine_payload').eq('company_id','akss').eq('period_year',year).eq('period_month',month).neq('status','void').order('id')),
     admin.from('payroll_records').select('id').eq('company_id', 'akss').eq('period_year', year).eq('period_month', month).or('is_locked.eq.true,status.eq.paid,payment_status.in.(paid,already_paid)').neq('status', 'void').limit(1),
     admin.from('payroll_batches').select('id,status').eq('company_id', 'akss').eq('period_year', year).eq('period_month', month).order('version_number', { ascending: false }).limit(1).maybeSingle(),
-    admin.from('income_tax_slabs').select('lower_bound,upper_bound,fixed_amount,rate_percent,effective_from,effective_to').eq('company_id', 'akss').eq('tax_year', fiscalYearLabel(year, month)).eq('applies_to', 'salaried').lte('effective_from',endDate).or('effective_to.is.null,effective_to.gte.'+startDate),
+    ty2027 && !applyWithholding ? {data:[],error:null} :
+      admin.from('income_tax_slabs').select('lower_bound,upper_bound,fixed_amount,rate_percent,effective_from,effective_to').eq('company_id', 'akss').eq('tax_year', fiscalYearLabel(year, month)).eq('applies_to', 'salaried').lte('effective_from',endDate).or('effective_to.is.null,effective_to.gte.'+startDate),
   ]);
 
   const queryError = advancesResult.error ?? uniformsResult.error ?? existingResult.error ?? lockedResult.error ?? batchResult.error ?? slabsResult.error;
@@ -115,8 +118,7 @@ async function calculateAndStorePayroll(formData: FormData, stage: (next: Payrol
     effective_from:row.effective_from,effective_to:row.effective_to,
   }));
   const isTY2027=payrollTaxYear(year,month).taxYear===2027;
-  const ty2027=isNovember2026TaxHotfixPeriod(year,month);
-  const taxSlabs: IncomeTaxSlab[]=isTY2027&&(!ty2027||!isTy2027SalarySchedule(effectiveSlabs))?[]:effectiveSlabs;
+  const taxSlabs: IncomeTaxSlab[] = isTY2027 ? [] : effectiveSlabs;
 
   const calculation = calculateCanonicalPayroll({
     days,
@@ -135,7 +137,7 @@ async function calculateAndStorePayroll(formData: FormData, stage: (next: Payrol
     if (row.guard_id && override && typeof override === 'object') overridesByGuard.set(String(row.guard_id), override);
   }
   const taxCoversMonth=(slabsResult.data??[]).every((s:any)=>s.effective_from<=startDate&&(!s.effective_to||s.effective_to>=endDate));
-  if(!taxCoversMonth)throw new Error('Configured tax slabs change within this payroll month; Finance must resolve the applicable period before calculation.');
+  if((!ty2027 || applyWithholding) && !taxCoversMonth)throw new Error('Configured tax slabs change within this payroll month; Finance must resolve the applicable period before calculation.');
   // The latest earlier prepared batch is the only eligible carry-forward source.
   // Keep invoice/site-service terms immutable and never reuse old attendance or deductions.
   const {data:priorBatch,error:priorBatchError}=await admin.from('payroll_batches').select('id,period_year,period_month')
@@ -175,7 +177,7 @@ async function calculateAndStorePayroll(formData: FormData, stage: (next: Payrol
   }
   // Read governed individual evidence; missing or invalid individual rows remain unresolved.
   // No batch-wide Finance sign-off or manual verification is required for resolved tax.
-  const projections=ty2027&&isTy2027SalarySchedule(effectiveSlabs)
+  const projections=applyWithholding&&isTy2027SalarySchedule(effectiveSlabs)
     ? await loadTy2027ProjectionEvidence(
       ()=>fetchAllByIds((ids)=>admin.from('akss_salary_tax_projection_evidence')
         .select('company_id,guard_id,period_year,period_month,current_gross,monthly_salary,payment_date,current_taxable_salary,paid_taxable_ytd,remaining_taxable_salary,prior_tax_withheld,other_head_withholding,documented_tax_credits,estimated_total_taxable_income,source_reference,salaried_regime_confirmed')
@@ -186,7 +188,13 @@ async function calculateAndStorePayroll(formData: FormData, stage: (next: Payrol
   const calculatedRows = calculation.rows.map((row: any) => {
     const current=overridesByGuard.get(String(row.guard_id));
     const prepared=applyPriorPreparedRate(row,priorByGuard.get(String(row.guard_id)),current,daysInMonth,taxSlabs,revisions,true);
-    if(ty2027)return applyTy2027Withholding(prepared,effectiveSlabs,projections.get(String(row.guard_id))??null,existingTaxByGuard.get(String(row.guard_id)));
+    if (ty2027) {
+      const guardId = String(row.guard_id);
+      const priorWithholding = existingTaxByGuard.get(guardId);
+      return applyWithholding
+        ? applyTy2027Withholding(prepared, effectiveSlabs, projections.get(guardId) ?? null, priorWithholding)
+        : skipTy2027Withholding(prepared, priorWithholding);
+    }
     return taxSlabs.length?prepared:markDraftTaxReview(prepared,existingTaxByGuard.get(String(row.guard_id)));
   });
 

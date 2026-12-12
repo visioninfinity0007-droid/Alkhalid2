@@ -1,7 +1,7 @@
-name: November payroll isolated CI
+name: Bank Excel and November payroll CI
 on:
   push:
-    branches: [ci/november-payroll-pr418]
+    branches: [ci/bank-excel-pr419]
   workflow_dispatch:
 permissions:
   contents: read

@@ -16,7 +16,7 @@ import * as taxReview from '../../lib/payroll/draft-tax-review';
 const src=readFileSync('app/(dashboard)/payroll/canonical-actions.ts','utf8');
 const compiled=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 const day=(i:number,j:number)=>({guard_id:'guard-'+i,work_date:'2026-11-'+String(j+1).padStart(2,'0'),deployment_id:'deployment-'+i,attendance_record_id:'attendance-'+i+'-'+j,site_id:'site',client_id:'client',site_service_assignment_id:'post',monthly_salary:30000,normal_evidence_count:1,salary_payment_responsibility:'company',salary_source:'canonical_site_service_rate'});
-function fixture(opts:{snapshotError?:boolean;controlMismatch?:boolean;foreign?:boolean;locked?:boolean;missingPage?:boolean;truncated?:boolean;repeated?:boolean;missingCount?:boolean;missingTax?:boolean;settled?:boolean;projectionError?:boolean;missingProjectionGuard?:boolean;malformedProjection?:boolean;emptyProjection?:boolean;guardedSuccess?:boolean;periodMonth?:number}={}){
+function fixture(opts:{snapshotError?:boolean;controlMismatch?:boolean;foreign?:boolean;locked?:boolean;missingPage?:boolean;truncated?:boolean;repeated?:boolean;missingCount?:boolean;missingTax?:boolean;settled?:boolean;projectionError?:boolean;missingProjectionGuard?:boolean;malformedProjection?:boolean;emptyProjection?:boolean;guardedSuccess?:boolean;periodMonth?:number;skipAutomaticWithholding?:boolean}={}){
  const days=Array.from({length:296},(_,i)=>Array.from({length:i<35?27:26},(_,j)=>({...day(i,j),work_date:day(i,j).work_date.replace('2026-11-','2026-'+String(opts.periodMonth??11).padStart(2,'0')+'-')}))).flat().sort((a,b)=>a.work_date.localeCompare(b.work_date)||a.guard_id.localeCompare(b.guard_id));
  const prev=engine.calculateCanonicalPayroll({days}).rows.map(r=>({...r,id:'prior-'+r.guard_id,period_year:2026,period_month:10,monthly_salary:36000,source_flag:'system_generated'}));
  const current=prev.map(r=>({...r,income_tax_withheld:125,payroll_engine_payload:{...r.payroll_engine_payload,workbook_overrides:undefined}}));
@@ -62,6 +62,7 @@ function fixture(opts:{snapshotError?:boolean;controlMismatch?:boolean;foreign?:
  const m={exports:{} as {generateCalculatedPayroll:(form:FormData)=>Promise<receipt.PayrollRefreshReceipt>}};
  new Function('module','exports','require',compiled)(m,m.exports,(key:string)=>{if(!(key in modules))throw Error(key);return modules[key]});
  const form=new FormData();form.set('year','2026');form.set('month',String(opts.periodMonth??11));
+ if (!opts.skipAutomaticWithholding) form.set('automatic_withholding','on');
  return {run:()=>m.exports.generateCalculatedPayroll(form),calls,revalidated,projectionChunks};
 }
 test('strict server action preserves normal November-sized generation when synthetic tax policy is configured',async()=>{
@@ -70,6 +71,16 @@ test('strict server action preserves normal November-sized generation when synth
  const rows=f.calls[0].args.p_rows;assert.equal(rows.length,296);assert.equal(rows.reduce((n:number,r:any)=>n+r.working_days,0),7731);
  assert.ok(rows.every((r:any)=>r.monthly_salary===36000&&r.income_tax_withheld===0&&r.payroll_engine_payload.tax_withholding_status==='confirmed_zero'));
  assert.equal(f.calls[1].args.p_batch_id,'current-batch');assert.ok(f.revalidated.includes('/payroll'));assert.deepEqual(f.projectionChunks,[200,96]);
+});
+test('November can refresh without slab calculation or projection evidence when the option is unchecked', async () => {
+ const f = fixture({ skipAutomaticWithholding: true, missingTax: true, projectionError: true });
+ const result = await f.run();
+ assert.equal(result.status, 'refreshed');
+ const snapshot = f.calls.find(call => call.name === 'replace_payroll_snapshot_transaction');
+ assert.ok(snapshot);
+ assert.ok(snapshot.args.p_rows.every((row: any) => row.income_tax_withheld === 125 &&
+   row.payroll_engine_payload.tax_withholding_status === 'not_calculated'));
+ assert.ok(snapshot.args.p_rows.every((row: any) => row.calculation_review_status !== 'tax_review'));
 });
 test('incomplete data, foreign company and finalized batches never call payroll writers',async()=>{
  for(const opts of [{missingPage:true},{truncated:true},{repeated:true},{missingCount:true},{foreign:true},{locked:true},{settled:true}]){const f=fixture(opts);assert.equal((await f.run()).status,'not_started');assert.equal(f.calls.length,0);}

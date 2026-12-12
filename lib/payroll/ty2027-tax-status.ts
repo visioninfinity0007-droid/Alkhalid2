@@ -27,8 +27,23 @@ export function taxWithholdingResolved(row:any,year:number,month:number,paymentD
   if(p.tax_withholding_status==='confirmed_zero')return annual<=600000&&same(d.annualTax,0)&&same(row.income_tax_withheld,0);
   return annual>600000;
 }
+function automaticWithholdingWasSkipped(row: any, year: number, month: number): boolean {
+  const payload = row.payroll_engine_payload;
+  return isNovember2026TaxHotfixPeriod(year, month) &&
+    payload?.tax_year === '2026-27' && payload.tax_schedule_version === null &&
+    payload.tax_withholding_status === 'not_calculated' &&
+    payload.tax_withholding_source === 'automatic_withholding_skipped' &&
+    payload.tax_withholding_detail?.status === 'not_calculated' &&
+    numeric(row.income_tax_withheld) >= 0 && same(payload.income_tax_withheld, row.income_tax_withheld);
+}
+
+export function taxWithholdingReadyForFinalization(row: any, year: number, month: number, paymentDate?: string | null): boolean {
+  return automaticWithholdingWasSkipped(row, year, month) || taxWithholdingResolved(row, year, month, paymentDate);
+}
+
 export function taxWithholdingLabel(row:any,year:number,month:number):string {
   if(!isNovember2026TaxHotfixPeriod(year,month))return taxWithholdingResolved(row,year,month)?'':'Withholding unresolved';
+  if (automaticWithholdingWasSkipped(row, year, month)) return 'Automatic withholding not applied';
   if(!taxWithholdingResolved(row,year,month))return 'Unresolved: verify taxable earnings and recalculate';
   const p=row.payroll_engine_payload,d=p.tax_withholding_detail;
   if(p.tax_withholding_status==='not_applicable')return 'Client-paid: no AKSS withholding';

@@ -1,4 +1,4 @@
-import { taxWithholdingResolved } from '@/lib/payroll/ty2027-tax-status';
+import { taxWithholdingReadyForFinalization, taxWithholdingResolved } from '@/lib/payroll/ty2027-tax-status';
 import { createClient } from '@/lib/supabase/server';
 import { csvResponse } from '@/lib/server/csv';
 import { forbiddenResponse, requireModuleExport } from '@/lib/server/finance-permissions';
@@ -17,7 +17,7 @@ function hasBlockingReview(row:any,year:number,month:number,paymentDate:string|n
   const taxResolved=taxWithholdingResolved(row,year,month,paymentDate);
   const reasons=row.payroll_engine_payload?.review_reasons;
   const taxOnlyReview=row.calculation_review_status==='tax_review'&&Array.isArray(reasons)&&reasons.length===0&&taxResolved;
-  return !taxResolved||(row.human_review_required&&!taxOnlyReview);
+  return !taxWithholdingReadyForFinalization(row,year,month,paymentDate)||(row.human_review_required&&!taxOnlyReview);
 }
 // Building the file is read-only; recording `status:'exported'` is not. They are split so the GET
 // below can never mutate the batch: Next prefetches internal links on hover/viewport, so a mutating
