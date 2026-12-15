@@ -1,0 +1,101 @@
+name: Verified candidate
+on:
+  push:
+    branches: [ci/source-verify-a1216]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NPM_CONFIG_AUDIT: 'false'
+      NPM_CONFIG_FUND: 'false'
+    steps:
+      - name: Verify ephemeral source tree
+        shell: bash
+        env:
+          ARCHIVE: ${{ secrets.SOURCE_ARCHIVE_A1216 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/application"
+          cd "$RUNNER_TEMP/application"
+          printf 'url = "%s"\n' "$ARCHIVE" | curl -qfs --config - --proto '=https' | tar -xz --strip-components=1 --no-same-owner 2>/dev/null
+          unset ARCHIVE
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,os
+          def obj(t,b):
+              return hashlib.sha1(t+b' '+str(len(b)).encode()+b'\0'+b).digest()
+          def tree(p):
+              items=[]
+              for f in p.iterdir():
+                  name=os.fsencode(f.name)
+                  if f.is_symlink(): mode,h=b'120000',obj(b'blob',os.fsencode(os.readlink(f)))
+                  elif f.is_dir(): mode,h=b'40000',tree(f)
+                  else: mode,h=(b'100755' if f.stat().st_mode&0o100 else b'100644'),obj(b'blob',f.read_bytes())
+                  items.append((name+(b'/' if mode==b'40000' else b''),mode+b' '+name+b'\0'+h))
+              return obj(b'tree',b''.join(v for _,v in sorted(items)))
+          actual=tree(Path('.')).hex()
+          print('Git tree',actual)
+          assert actual=='aedb6d138f05f5f36d51d11e7169ab844f2c9774'
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run candidate validation jobs
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/application"
+          python -m pip install --quiet PyYAML==6.0.2
+          python -u - <<'PY'
+          from pathlib import Path
+          import os,subprocess,re,yaml,sys
+          env=dict(os.environ,NEXT_PUBLIC_SUPABASE_URL='http://127.0.0.1:65430',NEXT_PUBLIC_SUPABASE_ANON_KEY='synthetic',SUPABASE_SERVICE_ROLE_KEY='synthetic',NODE_OPTIONS='--max-old-space-size=6144')
+          failed=[]
+          ran=set()
+          def run(label,cmd,cwd='.',extra=None):
+              key=(cmd.strip(),cwd)
+              if key in ran: return
+              ran.add(key)
+              p=subprocess.run(['bash','-eo','pipefail','-c',cmd],cwd=cwd,env={**env,**(extra or {})},stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+              result=p.stdout.decode(errors='replace')
+              print(label,'exit',p.returncode)
+              if p.returncode:
+                  failed.append(label)
+                  for line in result.splitlines():
+                      m=re.search(r'\((\d+,\d+)\): error (TS\d+)',line)
+                      if m: print('TS diagnostic',*m.groups())
+                      if 'npm error code' in line: print(re.findall('npm error code [A-Z0-9_]+',line))
+                      if line.startswith('not ok '):print(line.split(' - ')[0][:12] if re.match(r'not ok \d+ - ',line) else 'failed test')
+                  if cmd=='npm ci':sys.exit(1)
+          build=[]
+          for i,name in enumerate(['operational-ui-build','month-rollover-attendance-build','ocr-pipeline-build']):
+              wf=yaml.safe_load(Path('.github/workflows/'+name+'.yml').read_text())
+              for job in wf['jobs'].values():
+                  for j,s in enumerate(job['steps']):
+                      if 'run' not in s:continue
+                      cmd=s['run']
+                      if 'npm run build' in cmd:build.append(cmd);continue
+                      run(f'workflow {i+1} step {j+1}',cmd,s.get('working-directory','.'),s.get('env'))
+          run('Review tests','npx --no-install tsx --test tests/review/*.test.ts')
+          run('PDF CSV and enrollment','npx --no-install tsx --test tests/billing/invoice-download.test.mjs tests/payroll/bank-export.test.mjs tests/guards/enrollment-recovery.test.ts')
+          assert len(build)==2
+          run('Production build','npm run build')
+          print('Unique commands',len(ran),'failed',failed)
+          sys.exit(int(bool(failed)))
+          PY
+      - name: Discard temporary source and build output
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,shutil
+          p=Path(os.environ['RUNNER_TEMP'])/'application'
+          if p.is_dir() and not p.is_symlink(): shutil.rmtree(p)
+          PY
