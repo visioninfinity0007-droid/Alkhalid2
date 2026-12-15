@@ -1,0 +1,50 @@
+name: Enrollment CLI and isolated PostgreSQL checks
+on:
+  push:
+    branches: [ci/guard-review-20261215]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:17.6
+        env:
+          POSTGRES_USER: guards_synthetic
+          POSTGRES_DB: guards_fixture
+          POSTGRES_PASSWORD: disposable-fixture
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U guards_synthetic -d guards_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the exact inputs
+        run: sha256sum --check inputs.sha256
+      - name: Run register and OCR tests
+        run: |
+          set -euo pipefail
+          npx --yes tsx@4.20.6 --test tests/guards/*.test.ts
+      - name: Rehearse migrations and verify data protection
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: guards_synthetic
+          PGDATABASE: guards_fixture
+          PGPASSWORD: disposable-fixture
+        run: |
+          set -euo pipefail
+          test "$(psql -XAtc 'show server_version_num')" = 170006
+          psql -X -v ON_ERROR_STOP=1 -f tests/guards/isolated-register-fixture.sql
+          for source in supabase/migrations/*.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$source"
+          done
+          psql -X -v ON_ERROR_STOP=1 -f tests/guards/isolated-register-checks.sql
+          test "$(psql -XAtc "select count(*) from public.audit_logs where action='guard_mistake_deleted'")" = 1
+          test "$(psql -XAtc "select has_function_privilege('authenticated','public.process_guard_five_day_absence_rule(date)','EXECUTE')")" = f
+          test "$(psql -XAtc "select has_function_privilege('anon','public.delete_unlinked_guard_mistake(uuid,timestamptz,text,text)','EXECUTE')")" = f
+          test "$(psql -XAtc "select has_function_privilege('authenticated','public.delete_unlinked_guard_mistake(uuid,timestamptz,text,text)','EXECUTE')")" = t
