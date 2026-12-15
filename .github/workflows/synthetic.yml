@@ -1,0 +1,25 @@
+name: Synthetic component checks
+on:
+  push:
+    branches: [ci/synthetic-1216-e]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sha256sum --check inputs.sha256
+      - name: Scope and rollback on isolated PostgreSQL
+        run: |
+          docker run -d -v "$PWD:/checks:ro" -w /checks --network none --name fixture -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.6
+          for i in {1..45}; do docker exec fixture pg_isready -h 127.0.0.1 -U postgres && break || sleep 1; done
+          docker exec -i fixture psql -X -U postgres -v ON_ERROR_STOP=1 < tests/review/profile-scope.sql
+          docker exec -i fixture psql -X -U postgres -v ON_ERROR_STOP=1 < distance.sql
+      - run: npm install --no-save --ignore-scripts tsx@4.20.6 jspdf@3.0.4 jspdf-autotable@5.0.2 playwright-core@1.56.1 react@18.3.1 react-dom@18.3.1 typescript@5.6.3 @types/react@18 @types/react-dom@18 @types/node@20 esbuild@0.25.12
+      - run: ./node_modules/.bin/tsc --noEmit --strict --skipLibCheck --target es2017 --module esnext --moduleResolution bundler --jsx react --esModuleInterop demo.tsx tests/review/*.test.ts
+      - run: ./node_modules/.bin/esbuild demo.tsx --bundle --outfile=demo.js
+      - run: ./node_modules/.bin/tsx --test tests/review/*.test.ts harness.test.ts interaction.test.ts

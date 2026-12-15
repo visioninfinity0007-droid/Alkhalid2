@@ -1,0 +1,27 @@
+.sheet {
+  border-spacing: 0;
+  border-collapse: separate;
+  width: 100%;
+  font-size: 0.75rem;
+}
+.sheet thead { font-size: 0.75rem; }
+.sheet tr > :is(th, td):nth-child(-n+3) {
+  position: sticky;
+  z-index: 2;
+  background-color: white;
+  box-sizing: border-box;
+  width: var(--identity-width);
+  min-width: var(--identity-width);
+  max-width: var(--identity-width);
+}
+.sheet tr > :first-child { left: 0; --identity-width: 2.5rem; }
+.sheet tr > :nth-child(2) { left: 2.5rem; --identity-width: 6rem; }
+.sheet tr > :nth-child(3) { left: 8.5rem; --identity-width: 15rem; }
+.sheet thead tr > :nth-child(-n+3) { background-color: #f1f5f9; }
+.sheet tfoot tr > :nth-child(-n+3) { background-color: #0f172a; }
+.sheet [data-tax] { min-width: 14rem; white-space: normal; }
+@media (max-width: 760px) {
+  .sheet tr > :is(th, td):nth-child(3) { position: static; }
+  .sheet tr > :is(th, td):first-child { position: static; }
+  .sheet tr > :nth-child(2) { left: 0; }
+}
