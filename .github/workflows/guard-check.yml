@@ -15,7 +15,6 @@ jobs:
           POSTGRES_USER: guards_synthetic
           POSTGRES_DB: guards_fixture
           POSTGRES_PASSWORD: disposable-fixture
-        ports: ['127.0.0.1:5432:5432']
         options: >-
           --health-cmd "pg_isready -U guards_synthetic -d guards_fixture"
           --health-interval 5s --health-timeout 5s --health-retries 15
@@ -31,6 +30,7 @@ jobs:
           npx --yes tsx@4.20.6 --test tests/guards/*.test.ts
       - name: Rehearse migrations and verify data protection
         env:
+          DB_CONTAINER: ${{ job.services.db.id }}
           PGHOST: 127.0.0.1
           PGPORT: '5432'
           PGUSER: guards_synthetic
@@ -38,12 +38,15 @@ jobs:
           PGPASSWORD: disposable-fixture
         run: |
           set -euo pipefail
+          psql() {
+            docker exec -i -e PGHOST -e PGPORT -e PGUSER -e PGDATABASE -e PGPASSWORD "$DB_CONTAINER" psql "$@"
+          }
           test "$(psql -XAtc 'show server_version_num')" = 170006
-          psql -X -v ON_ERROR_STOP=1 -f tests/guards/isolated-register-fixture.sql
+          psql -X -v ON_ERROR_STOP=1 < tests/guards/isolated-register-fixture.sql
           for source in supabase/migrations/*.sql; do
-            psql -X -v ON_ERROR_STOP=1 -f "$source"
+            psql -X -v ON_ERROR_STOP=1 < "$source"
           done
-          psql -X -v ON_ERROR_STOP=1 -f tests/guards/isolated-register-checks.sql
+          psql -X -v ON_ERROR_STOP=1 < tests/guards/isolated-register-checks.sql
           test "$(psql -XAtc "select count(*) from public.audit_logs where action='guard_mistake_deleted'")" = 1
           test "$(psql -XAtc "select has_function_privilege('authenticated','public.process_guard_five_day_absence_rule(date)','EXECUTE')")" = f
           test "$(psql -XAtc "select has_function_privilege('anon','public.delete_unlinked_guard_mistake(uuid,timestamptz,text,text)','EXECUTE')")" = f
