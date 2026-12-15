@@ -1,0 +1,23 @@
+name: Synthetic component checks
+on:
+  push:
+    branches: [ci/synthetic-1216-b]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sha256sum --check inputs.sha256
+      - name: Scope and rollback on isolated PostgreSQL
+        run: |
+          docker run -d --network none --name fixture -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.6
+          for i in {1..45}; do docker exec fixture pg_isready -U postgres && break || sleep 1; done
+          docker exec -i fixture psql -X -U postgres -v ON_ERROR_STOP=1 < tests/review/profile-scope.sql
+          docker exec -i fixture psql -X -U postgres -v ON_ERROR_STOP=1 < distance.sql
+      - run: npm install --no-save --ignore-scripts tsx@4.20.6 jspdf@3.0.4 jspdf-autotable@5.0.2 playwright-core@1.56.1
+      - run: ./node_modules/.bin/tsx --test tests/review/synthetic.test.ts harness.test.ts
