@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 export async function deleteUnlinkedGuard(form: FormData) {
+  if (process.env.AKSS_GUARD_MISTAKE_REMOVAL_ENABLED !== 'true') throw new Error('Permanent deletion is not enabled.');
   const client = createClient();
   const {data:{user}} = await client.auth.getUser();
   if (!user) throw new Error('Sign in first.');

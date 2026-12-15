@@ -280,7 +280,7 @@ export default async function GuardProfilePage({ params, searchParams }: { param
         </div>
       ) : null}
 
-      {viewerProfile?.role === 'super_admin' && viewerProfile.is_active && viewerProfile.company_id === 'akss' &&
+      {process.env.AKSS_GUARD_MISTAKE_REMOVAL_ENABLED === 'true' && viewerProfile?.role === 'super_admin' && viewerProfile.is_active && viewerProfile.company_id === 'akss' &&
         guard.company_id === 'akss' && !guard.master_guard_id && !guard.merged_into_guard_id && (
         <details className="mb-4 rounded-lg border border-rose-200 bg-card p-3">
           <summary className="cursor-pointer text-sm font-semibold text-rose-800">Permanently delete mistaken profile</summary>

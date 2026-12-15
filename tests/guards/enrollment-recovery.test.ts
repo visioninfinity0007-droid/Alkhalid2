@@ -29,3 +29,11 @@ test('manual enrollment allows an initial register number but no replacement', (
   assert.match(actions,/Number\(existing.k_no\) !== kNo/);
   assert.doesNotMatch(actions.split('function enrollmentUpdateFields')[1].split('export async')[0],/k_no:/);
 });
+
+test('permanent deletion requires explicit enablement in both page and server action', () => {
+  const page=readFileSync('app/(dashboard)/guards/[id]/profile-page.tsx','utf8');
+  const action=readFileSync('app/(dashboard)/guards/register-action.ts','utf8');
+  assert.ok(page.includes("process.env.AKSS_GUARD_MISTAKE_REMOVAL_ENABLED === 'true' && viewerProfile?.role === 'super_admin'"));
+  const disabled=action.indexOf("process.env.AKSS_GUARD_MISTAKE_REMOVAL_ENABLED !== 'true'");
+  assert.ok(disabled>=0 && disabled<action.indexOf("rpc('delete_unlinked_guard_mistake'"));
+});
