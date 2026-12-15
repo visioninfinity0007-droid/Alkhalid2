@@ -1,0 +1,17 @@
+name: Synthetic component checks
+on:
+  push:
+    branches: [ci/synthetic-1216-a]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sha256sum --check inputs.sha256
+      - run: npm install --no-save --ignore-scripts tsx@4.20.6 jspdf@3.0.4 jspdf-autotable@5.0.2 playwright-core@1.56.1
+      - run: ./node_modules/.bin/tsx --test tests/review/synthetic.test.ts harness.test.ts
