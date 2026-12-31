@@ -1,7 +1,7 @@
 name: Verified candidate
 on:
   push:
-    branches: [ci/source-verify-c1216]
+    branches: [ci/source-verify-dec31a]
 permissions: {}
 jobs:
   verify:
@@ -15,7 +15,7 @@ jobs:
       - name: Verify ephemeral source tree
         shell: bash
         env:
-          ARCHIVE: ${{ secrets.SOURCE_ARCHIVE_C1216 }}
+          ARCHIVE: ${{ secrets.SOURCE_ARCHIVE_DEC31A }}
         run: |
           set -euo pipefail
           umask 077
@@ -45,7 +45,7 @@ jobs:
               return obj(b'tree',b''.join(v for _,v in sorted(items)))
           actual=tree(Path('.')).hex()
           print('Git tree',actual)
-          assert actual=='d796ed8999e7d087eb78350cb97b4fbc996e8807'
+          assert actual=='2af222088009f8b3b73744e3b851b3dc8cc09772'
           PY
       - uses: actions/setup-node@v4
         with:
