@@ -1,7 +1,7 @@
 name: Verified candidate
 on:
   push:
-    branches: [ci/source-verify-jan01a]
+    branches: [ci/source-verify-jan01c]
 permissions: {}
 jobs:
   verify:
@@ -15,7 +15,7 @@ jobs:
       - name: Verify ephemeral source tree
         shell: bash
         env:
-          ARCHIVE: ${{ secrets.SOURCE_ARCHIVE_JAN01A }}
+          ARCHIVE: ${{ secrets.SOURCE_ARCHIVE_JAN01C }}
         run: |
           set -euo pipefail
           umask 077
@@ -45,7 +45,7 @@ jobs:
               return obj(b'tree',b''.join(v for _,v in sorted(items)))
           actual=tree(Path('.')).hex()
           print('Git tree',actual)
-          assert actual=='c7b281a0974c3a791b7a5aa25b6538211cff654e'
+          assert actual=='c730858c8b4bec1af32326b831142c45059fbdde'
           PY
       - uses: actions/setup-node@v4
         with:
@@ -89,7 +89,7 @@ jobs:
                       if 'npm run build' in cmd:build.append(cmd);continue
                       run(f'workflow {i+1} step {j+1}',cmd,s.get('working-directory','.'),s.get('env'))
           run('Review tests','npx --no-install tsx --test tests/review/*.test.ts')
-          run('PDF CSV and enrollment','npx --no-install tsx --test tests/billing/invoice-rule-review.test.ts tests/billing/invoice-download.test.mjs tests/payroll/bank-export.test.mjs tests/guards/enrollment-recovery.test.ts tests/ocr/document-review-queue.test.ts tests/guards/account-opening.test.ts tests/payroll/readiness-review.test.ts tests/performance/document-read-budget.test.ts')
+          run('PDF CSV and enrollment','npx --no-install tsx --test tests/billing/invoice-rule-review.test.ts tests/billing/invoice-download.test.mjs tests/payroll/bank-export.test.mjs tests/guards/enrollment-recovery.test.ts tests/ocr/document-review-queue.test.ts tests/guards/account-opening.test.ts tests/payroll/readiness-review.test.ts tests/payroll/posting-relink.test.ts tests/people/office-postings.test.ts tests/performance/document-read-budget.test.ts')
           assert len(build)==2
           run('Production build','npm run build')
           print('Unique commands',len(ran),'failed',failed)
